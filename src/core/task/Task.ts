@@ -440,6 +440,12 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		this.instructionRefreshGeneration++
 	}
 
+	/** Spec: McpToolSelectionLifecycle Condense. Each condensation path calls this after a summary. */
+	private afterSummary(): void {
+		this.armInstructionRefresh()
+		this.mcpToolSelection.reset()
+	}
+
 	// TaskStatus
 	idleAsk?: ClineMessage
 	resumableAsk?: ClineMessage
@@ -2852,8 +2858,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			return
 		}
 		if (summary) {
-			this.armInstructionRefresh()
-			this.mcpToolSelection.reset()
+			this.afterSummary()
 		}
 		await this.overwriteApiConversationHistory(messages)
 
@@ -5731,8 +5736,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			if (this.abort || this.abandoned) return
 
 			if (truncateResult.summary) {
-				this.armInstructionRefresh()
-				this.mcpToolSelection.reset()
+				this.afterSummary()
 			}
 			if (truncateResult.messages !== this.apiConversationHistory) {
 				await this.overwriteApiConversationHistory(truncateResult.messages)
@@ -6009,8 +6013,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 				if (this.abort || this.abandoned) return
 
 				if (truncateResult.summary) {
-					this.armInstructionRefresh()
-					this.mcpToolSelection.reset()
+					this.afterSummary()
 				}
 				if (truncateResult.messages !== this.apiConversationHistory) {
 					await this.overwriteApiConversationHistory(truncateResult.messages)
