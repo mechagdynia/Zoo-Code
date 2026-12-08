@@ -3143,7 +3143,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		return this.mcpToolSelection.load(
 			query,
 			searchK,
-			() => this.cancellationGeneration === generation && this.mcpToolStatus.value !== null,
+			() => this.cancellationGeneration === generation && this.mcpToolStatus.gated,
 		)
 	}
 
