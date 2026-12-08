@@ -68,11 +68,13 @@ to #583. The `mcp_load` escape hatch is deferred to #579.
 
 ## Tool status in the chat
 
-Each gated build reports the MCP declarations that it sends and the number of
-allowed MCP tools. `McpToolStatusTracker` keeps the result of the newest build.
+A gated build that sends fewer than all allowed MCP tools reports the MCP
+declarations that it sends and the number of allowed MCP tools. Other builds
+report `null`. `McpToolStatusTracker` keeps the result of the newest build.
 The extension state sends it as `mcpToolStatus`. A `null` value hides the
-indicator below the task header. The status is not saved, so it appears after the
-first request of a resumed task. The chat hides old `too_many_tools_warning`
+indicator below the task header. The status is not saved. In a resumed task,
+the indicator appears only after a request whose build sends fewer than all
+allowed MCP tools. The chat hides old `too_many_tools_warning`
 messages. `docs/architecture/tla/McpToolStatus.tla` models the update order.
 
 ## Selection and catalog boundaries
