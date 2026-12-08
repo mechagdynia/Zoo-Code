@@ -106,7 +106,9 @@ save of a load also discards the result. The result then tells the model to call
 `mcp_load` again in its next request.
 
 The next build intersects the selection with the current scope, so a load cannot
-declare a tool that the mode or the tool policy removes. `mcp_load` is declared
+declare a tool that the mode or the tool policy removes. After an ungated build,
+a load returns no tool. `docs/architecture/tla/McpLoadScope.tla`
+models this rule. `mcp_load` is declared
 only when the gate is on and the effective tool policy allows it. `disabledTools`
 can disable it. The default build then omits it from `tools`. A build with
 `includeAllToolsWithRestrictions` keeps the definition, but leaves `mcp_load` out
