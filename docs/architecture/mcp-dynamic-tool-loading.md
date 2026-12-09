@@ -106,12 +106,16 @@ save of a load also discards the result. The result then tells the model to call
 `mcp_load` again in its next request.
 
 The next build intersects the selection with the current scope, so a load cannot
-declare a tool that the mode or the tool policy removes. After an ungated build,
+make a tool callable after the mode or the tool policy removes it. After an ungated build,
 a load returns no tool. A load that a task cancellation or disposal interrupts
 also returns no tool. A cancellation before the load attaches its matches stops
 the save. A cancellation during the save comes too late to stop it, so the new
-names stay attached and saved. The load still returns no tool. The next build
-declares these names only if they are still in scope. `docs/architecture/tla/McpLoadScope.tla`
+names stay attached in memory. The save can complete or fail, because
+`Task.persistMcpToolSelection` logs a failed save and does not rethrow. The load
+still returns no tool. The next build allows calls to these names only if they
+are still in scope. The default build omits an out-of-scope name from `tools`. A
+build with `includeAllToolsWithRestrictions` can keep its definition in `tools`,
+but leaves it out of `allowedFunctionNames`. `docs/architecture/tla/McpLoadScope.tla`
 models these rules. `mcp_load` is declared
 only when the gate is on and the effective tool policy allows it. `disabledTools`
 can disable it. The default build then omits it from `tools`. A build with
