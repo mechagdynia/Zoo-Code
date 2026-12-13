@@ -126,6 +126,26 @@ items:
                 - name: Jira API Token
                   key: JIRA_API_TOKEN
                   placeholder: your_jira_api_token
+    - id: callmemcp
+      name: CallMeMCP
+      description: Lets an agent call the user's own phone. It reads a question aloud. It returns the spoken answer as
+          text. It can also send a text and wait for a reply. It works with iPhone and Android. The user needs the
+          /call-me phone app. The app is a paid subscription.
+      author: radres
+      url: https://github.com/radres/call-me
+      tags:
+          - phone-calls
+          - voice
+          - sms
+          - notifications
+          - mobile
+      content:
+          - name: Remote Server
+            content: |
+                {
+                  "type": "streamable-http",
+                  "url": "https://callmemcp.com/mcp"
+                }
     - id: azure-devops
       name: Azure DevOps
       description: Official Microsoft MCP server for Azure DevOps integration, bringing comprehensive Azure DevOps
