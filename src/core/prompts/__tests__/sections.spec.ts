@@ -269,6 +269,20 @@ describe("getRulesSection", () => {
 		expect(result).toContain(cwd)
 	})
 
+	it("states the project base directory exactly once (issue 2911)", () => {
+		const result = getRulesSection(cwd, settings, policyFor(["read", "edit", "command"]))
+
+		const occurrences = result.split(cwd).length - 1
+		expect(occurrences).toBe(1)
+	})
+
+	it("states the project base directory exactly once without execute_command (issue 2911)", () => {
+		const result = getRulesSection(cwd, settings, policyFor(["read", "edit"]))
+
+		const occurrences = result.split(cwd).length - 1
+		expect(occurrences).toBe(1)
+	})
+
 	it("includes vendor confidentiality section when isStealthModel is true", () => {
 		const stealthSettings = { ...settings, isStealthModel: true }
 		const result = getRulesSection(cwd, stealthSettings, policyFor(["read", "edit", "command"]))
@@ -303,7 +317,7 @@ describe("getRulesSection", () => {
 		// the terminal-aware "working directory" clause is gone too
 		expect(result).not.toContain("commands may change directories in terminals")
 		// but the base path rule stays
-		expect(result).toContain("All file paths must be relative to this directory")
+		expect(result).toContain("All file paths must be relative to the project base directory")
 	})
 
 	it("includes the execute_command bullet when execute_command is present", () => {
