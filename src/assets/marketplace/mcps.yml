@@ -860,6 +860,25 @@ items:
                   "type": "streamable-http",
                   "url": "https://api.mailtea.app/mcp"
                 }
+    - id: mint
+      name: Mint
+      description: Creates and revises 3D assets. Download the results as GLB files. Generation and revisions spend
+          Mint Credits. Sign in with OAuth.
+      author: Mint
+      url: https://mint.gg
+      tags:
+          - 3d
+          - 3d-assets
+          - game-development
+          - glb
+          - generative-ai
+      content:
+          - name: Remote Server
+            content: |
+                {
+                  "type": "streamable-http",
+                  "url": "https://mcp.mint.gg/mcp"
+                }
     - id: memory
       name: Knowledge Graph Memory
       description:
