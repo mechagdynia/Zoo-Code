@@ -31,7 +31,10 @@ type GetModelParamsOptions<T extends Format> = {
 	modelId: string
 	model: ModelInfo
 	settings: ProviderSettings
-	defaultTemperature: number
+	// When omitted, the resolved temperature stays undefined unless the user
+	// set a custom value or the model defines its own default. This lets a
+	// provider opt out of a forced fallback temperature (issue 2931).
+	defaultTemperature?: number
 }
 
 type BaseModelParams = {

@@ -1425,6 +1425,17 @@ describe("OpenAiHandler", () => {
 			const model = handler.getModel()
 			expect(model.info.preserveReasoning).toBeUndefined()
 		})
+
+		it("does not force a dead defaultTemperature of 0 (issue 2931)", () => {
+			// getModel() used to pass defaultTemperature: 0 to getModelParams(), so a
+			// handler with no custom temperature resolved temperature: 0 even though
+			// createMessage() omits the field. The dead value must not leak.
+			const model = handler.getModel()
+			expect(model.temperature).toBeUndefined()
+
+			const withCustom = new OpenAiHandler({ ...mockOptions, modelTemperature: 0.7 })
+			expect(withCustom.getModel().temperature).toBe(0.7)
+		})
 	})
 
 	describe("Azure AI Inference Service", () => {

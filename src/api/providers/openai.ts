@@ -512,7 +512,10 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 			// OpenAI Compatible edits effort in custom model info. The shared top-level
 			// setting may be left over from another provider and must not override it.
 			settings: { ...this.options, reasoningEffort: info.reasoningEffort },
-			defaultTemperature: 0,
+			// The returned temperature is unused by createMessage(), which computes
+			// temperature directly (omit-unless-set, issue 2931). Keep getModel()
+			// free of a dead defaultTemperature: 0 so the value cannot leak into
+			// consumers that read it.
 		})
 		// Local OpenAI-compatible reasoning models (llama.cpp, LM Studio, Ollama)
 		// stream reasoning_content, but Zoo Code strips it from the follow-up context

@@ -138,6 +138,53 @@ describe("LiteLLMHandler", () => {
 		expect((await provider.fetchModel()).info).toBe(info)
 	})
 
+	describe("temperature handling (issue 2931)", () => {
+		const temperatureStream = asyncStreamFrom([
+			{
+				choices: [{ delta: { content: "ok" } }],
+				usage: { prompt_tokens: 10, completion_tokens: 5 },
+			},
+		])
+
+		it("omits temperature when no custom value is set (stream path)", async () => {
+			mockCreate.mockReturnValue({
+				withResponse: vi.fn().mockResolvedValue({ data: temperatureStream }),
+			})
+
+			await collectStream(handler.createMessage("system", [{ role: "user", content: "Hi" }]))
+
+			expect(mockCreate.mock.calls[0][0]).not.toHaveProperty("temperature")
+		})
+
+		it("sends the custom temperature when one is set (stream path)", async () => {
+			handler = new LiteLLMHandler({ ...mockOptions, modelTemperature: 0.7 })
+			mockCreate.mockReturnValue({
+				withResponse: vi.fn().mockResolvedValue({ data: temperatureStream }),
+			})
+
+			await collectStream(handler.createMessage("system", [{ role: "user", content: "Hi" }]))
+
+			expect(mockCreate.mock.calls[0][0].temperature).toBe(0.7)
+		})
+
+		it("omits temperature when no custom value is set (completePrompt path)", async () => {
+			mockCreate.mockResolvedValue({ choices: [{ message: { content: "ok" } }] })
+
+			await handler.completePrompt("Hello")
+
+			expect(mockCreate.mock.calls[0][0]).not.toHaveProperty("temperature")
+		})
+
+		it("sends the custom temperature when one is set (completePrompt path)", async () => {
+			handler = new LiteLLMHandler({ ...mockOptions, modelTemperature: 0.7 })
+			mockCreate.mockResolvedValue({ choices: [{ message: { content: "ok" } }] })
+
+			await handler.completePrompt("Hello")
+
+			expect(mockCreate.mock.calls[0][0].temperature).toBe(0.7)
+		})
+	})
+
 	describe("prompt caching", () => {
 		it("should add cache control headers when litellmUsePromptCache is enabled", async () => {
 			const optionsWithCache: ApiHandlerOptions = {

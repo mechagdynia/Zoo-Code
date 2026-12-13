@@ -367,6 +367,37 @@ describe("NativeOllamaHandler", () => {
 			expect(results.some((r) => r.type === "text")).toBe(true)
 		})
 
+		describe("temperature handling (issue 2931)", () => {
+			it("omits temperature when no custom value is set", async () => {
+				mockChat.mockResolvedValue({ message: { content: "ok" } })
+
+				await handler.completePrompt("Hello")
+
+				const callArgs = mockChat.mock.calls[0][0] as Record<string, unknown>
+				expect(callArgs.options).not.toHaveProperty("temperature")
+			})
+
+			it("sends the custom temperature when one is set", async () => {
+				const customHandler = makeHandler({ modelTemperature: 0.7 })
+				mockChat.mockResolvedValue({ message: { content: "ok" } })
+
+				await customHandler.completePrompt("Hello")
+
+				const callArgs = mockChat.mock.calls[0][0] as Record<string, unknown>
+				expect(callArgs.options).toEqual({ temperature: 0.7 })
+			})
+
+			it("keeps the DeepSeek R1 default when no custom value is set", async () => {
+				const r1Handler = makeHandler({ apiModelId: "deepseek-r1", ollamaModelId: "deepseek-r1" })
+				mockChat.mockResolvedValue({ message: { content: "ok" } })
+
+				await r1Handler.completePrompt("Hello")
+
+				const callArgs = mockChat.mock.calls[0][0] as Record<string, unknown>
+				expect(callArgs.options).toEqual({ temperature: 0.0 })
+			})
+		})
+
 		it("should surface Ollama's native message.thinking field as reasoning", async () => {
 			mockChat.mockImplementation(async function* () {
 				yield { message: { content: "", thinking: "Reasoning step one" } }
@@ -784,9 +815,7 @@ describe("NativeOllamaHandler", () => {
 				model: "llama2",
 				messages: [{ role: "user", content: "Tell me a joke" }],
 				stream: false,
-				options: {
-					temperature: 0,
-				},
+				options: {},
 			})
 			expect(result).toBe("This is the response")
 		})
@@ -849,7 +878,7 @@ describe("NativeOllamaHandler", () => {
 					model: "llama2",
 					messages: [{ role: "user", content: "Test prompt" }],
 					stream: false,
-					options: { temperature: 0 },
+					options: {},
 				}),
 			)
 			expect(mockChat).toHaveBeenCalledTimes(1)
@@ -868,7 +897,7 @@ describe("NativeOllamaHandler", () => {
 					model: "llama2",
 					messages: [{ role: "user", content: "Test prompt" }],
 					stream: false,
-					options: { temperature: 0 },
+					options: {},
 				}),
 			)
 		})

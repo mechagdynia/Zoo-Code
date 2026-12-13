@@ -30,7 +30,10 @@ export abstract class BaseOpenAiCompatibleProvider<ModelName extends string>
 {
 	protected readonly providerName: string
 	protected readonly baseURL: string
-	protected readonly defaultTemperature: number
+	// When undefined, temperature is omitted from requests unless the user sets a
+	// custom value (issue 2931). Subclasses that pass defaultTemperature keep
+	// sending it.
+	protected readonly defaultTemperature: number | undefined
 	protected readonly defaultProviderModelId: ModelName
 	protected readonly providerModels: Record<ModelName, ModelInfo>
 
@@ -52,7 +55,7 @@ export abstract class BaseOpenAiCompatibleProvider<ModelName extends string>
 		this.baseURL = baseURL
 		this.defaultProviderModelId = defaultProviderModelId
 		this.providerModels = providerModels
-		this.defaultTemperature = defaultTemperature ?? 0
+		this.defaultTemperature = defaultTemperature
 
 		this.options = options
 
@@ -85,12 +88,15 @@ export abstract class BaseOpenAiCompatibleProvider<ModelName extends string>
 				format: "openai",
 			}) ?? undefined
 
+		// Send temperature only when the user set a custom value, the model
+		// requires a specific default, or the provider defines a default.
+		// Otherwise omit the field so the server's own default applies.
 		const temperature = this.options.modelTemperature ?? info.defaultTemperature ?? this.defaultTemperature
 
 		const params: OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming = {
 			model,
 			max_tokens,
-			temperature,
+			...(temperature !== undefined && { temperature }),
 			messages: [{ role: "system", content: systemPrompt }, ...convertToOpenAiMessages(messages)],
 			stream: true,
 			stream_options: { include_usage: true },

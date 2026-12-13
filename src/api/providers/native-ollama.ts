@@ -25,7 +25,9 @@ import type {
 } from "../index"
 
 interface OllamaChatOptions {
-	temperature: number
+	// Optional so the field can be omitted when no custom temperature is set;
+	// the Ollama API then applies the model's own default (issue 2931).
+	temperature?: number
 	num_ctx?: number
 }
 
@@ -438,9 +440,14 @@ export class NativeOllamaHandler extends BaseProvider implements SingleCompletio
 	private buildChatRequestOptions(
 		useR1Format: boolean,
 	): [OllamaChatOptions, boolean | "high" | "medium" | "low" | undefined] {
-		const chatOptions: OllamaChatOptions = {
-			temperature: this.options.modelTemperature ?? (useR1Format ? DEEP_SEEK_DEFAULT_TEMPERATURE : 0),
-		}
+		// Send temperature only when the user set a custom value, or when the
+		// model requires a specific default (deepseek-r1). Otherwise omit the
+		// field so the server's own default applies instead of forcing 0.
+		const temperature = this.options.modelTemperature ?? (useR1Format ? DEEP_SEEK_DEFAULT_TEMPERATURE : undefined)
+		// OllamaChatOptions declares temperature as required, but the API treats
+		// an omitted temperature as "use the model default" (issue 2931). Build
+		// the object conditionally so the field is absent when unset.
+		const chatOptions: OllamaChatOptions = temperature !== undefined ? { temperature } : {}
 
 		// Only include num_ctx if explicitly set via ollamaNumCtx
 		if (this.options.ollamaNumCtx !== undefined) {

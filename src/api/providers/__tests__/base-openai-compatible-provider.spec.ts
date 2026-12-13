@@ -35,7 +35,7 @@ const TEST_MODEL_INFO: ModelInfo = {
 
 // Create a concrete test implementation of the abstract base class
 class TestOpenAiCompatibleProvider extends BaseOpenAiCompatibleProvider<"test-model"> {
-	constructor(apiKey: string, options?: { apiModelId?: string; modelMaxTokens?: number }) {
+	constructor(apiKey: string, options?: { apiModelId?: string; modelMaxTokens?: number; modelTemperature?: number }) {
 		const testModels: Record<"test-model", ModelInfo> = {
 			"test-model": TEST_MODEL_INFO,
 		}
@@ -272,13 +272,29 @@ describe("BaseOpenAiCompatibleProvider", () => {
 			expect(mockCreate).toHaveBeenCalledWith(
 				expect.objectContaining({
 					model: "test-model",
-					temperature: 0,
 					messages: expect.arrayContaining([{ role: "system", content: systemPrompt }]),
 					stream: true,
 					stream_options: { include_usage: true },
 				}),
 				undefined,
 			)
+		})
+
+		it("omits temperature when no custom value is set (issue 2931)", async () => {
+			mockCreate.mockImplementationOnce(() => asyncStreamFrom([]))
+
+			await handler.createMessage("system prompt", [{ role: "user", content: "Test message" }]).next()
+
+			expect(mockCreate.mock.calls[0][0]).not.toHaveProperty("temperature")
+		})
+
+		it("sends the custom temperature when one is set (issue 2931)", async () => {
+			const customHandler = new TestOpenAiCompatibleProvider("test-api-key", { modelTemperature: 0.7 })
+			mockCreate.mockImplementationOnce(() => asyncStreamFrom([]))
+
+			await customHandler.createMessage("system prompt", [{ role: "user", content: "Test message" }]).next()
+
+			expect(mockCreate.mock.calls[0][0].temperature).toBe(0.7)
 		})
 
 		it("should yield usage data from stream", async () => {
