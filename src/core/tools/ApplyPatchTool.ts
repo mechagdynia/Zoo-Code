@@ -12,6 +12,7 @@ import { fileExistsAtPath } from "../../utils/fs"
 import { EXPERIMENT_IDS, experiments } from "../../shared/experiments"
 import { sanitizeUnifiedDiff, computeDiffStats } from "../diff/stats"
 import { BaseTool, ToolCallbacks } from "./BaseTool"
+import { resolveApprovalFileTarget } from "./helpers/approvalFileTarget"
 import type { ToolUse } from "../../shared/tools"
 import { parsePatch, ParseError, processAllHunks } from "./apply-patch"
 import type { ApplyPatchFileChange } from "./apply-patch"
@@ -311,6 +312,36 @@ export class ApplyPatchTool extends BaseTool<"apply_patch"> {
 		const newContent = change.newContent || ""
 		const isOutsideWorkspace = isPathOutsideWorkspace(absolutePath)
 
+		// Validate the move destination before any diff view or approval (issue 2904).
+		// An ignored, protected, or outside-workspace destination must never reach
+		// the approval prompt, and the validation runs before the diff view opens so
+		// no preview state needs reverting.
+		if (change.movePath) {
+			const moveAccessAllowed = task.rooIgnoreController?.validateAccess(change.movePath)
+			if (!moveAccessAllowed) {
+				await task.say("rooignore_error", change.movePath)
+				pushToolResult(formatResponse.rooIgnoreError(change.movePath))
+				return
+			}
+
+			const isMoveOutsideWorkspace = isPathOutsideWorkspace(path.resolve(task.cwd, change.movePath))
+			if (isMoveOutsideWorkspace) {
+				task.consecutiveMistakeCount++
+				task.recordToolError("apply_patch")
+				const errorMessage = `Cannot move file to path outside workspace: ${change.movePath}`
+				await task.say("error", errorMessage)
+				pushToolResult(formatResponse.toolError(errorMessage))
+				return
+			}
+		}
+
+		// A protected destination forces manual approval even when the source is
+		// not write-protected (issue 2904).
+		const isMovePathWriteProtected = change.movePath
+			? task.rooProtectedController?.isWriteProtected(change.movePath) || false
+			: false
+		const requiresApproval = isWriteProtected || isMovePathWriteProtected
+
 		// Initialize diff view
 		task.diffViewProvider.editType = "modify"
 		task.diffViewProvider.originalContent = originalContent
@@ -339,15 +370,24 @@ export class ApplyPatchTool extends BaseTool<"apply_patch"> {
 		const sharedMessageProps: ClineSayTool = {
 			tool: "appliedDiff",
 			path: getReadablePath(task.cwd, relPath),
-			diff: sanitizedDiff,
+			// Name the destination too, so the approval prompt shows both files of
+			// the move and the auto-approval checks can see it (issue 2904).
+			movePath: change.movePath,
+			diff: change.movePath
+				? `${sanitizedDiff}\nMove to: ${getReadablePath(task.cwd, change.movePath)}`
+				: sanitizedDiff,
 			originalContent,
-			isOutsideWorkspace,
+			isOutsideWorkspace:
+				isOutsideWorkspace ||
+				(change.movePath ? isPathOutsideWorkspace(path.resolve(task.cwd, change.movePath)) : false),
 		}
 
 		const completeMessage = JSON.stringify({
 			...sharedMessageProps,
-			content: sanitizedDiff,
-			isProtected: isWriteProtected,
+			content: change.movePath
+				? `${sanitizedDiff}\nMove file to: ${getReadablePath(task.cwd, change.movePath)}`
+				: sanitizedDiff,
+			isProtected: requiresApproval,
 			diffStats,
 		} satisfies ClineSayTool)
 
@@ -358,7 +398,15 @@ export class ApplyPatchTool extends BaseTool<"apply_patch"> {
 			task.diffViewProvider.scrollToFirstDiff()
 		}
 
-		const didApprove = await askApproval("tool", completeMessage, undefined, isWriteProtected)
+		// Auto-approval must judge the file the update writes. The message names
+		// the source via `path`, so the source is the file target that keeps the
+		// target list complete; the move destination is validated before approval
+		// and forces a prompt when write-protected (issue 2904).
+		const autoApprovalContext = change.movePath
+			? { fileTargets: [resolveApprovalFileTarget(task.cwd, relPath)] }
+			: undefined
+
+		const didApprove = await askApproval("tool", completeMessage, undefined, requiresApproval, autoApprovalContext)
 
 		if (!didApprove) {
 			if (!isPreventFocusDisruptionEnabled) {
@@ -372,39 +420,6 @@ export class ApplyPatchTool extends BaseTool<"apply_patch"> {
 		// Handle file move if specified
 		if (change.movePath) {
 			const moveAbsolutePath = path.resolve(task.cwd, change.movePath)
-
-			// Validate destination path access permissions
-			const moveAccessAllowed = task.rooIgnoreController?.validateAccess(change.movePath)
-			if (!moveAccessAllowed) {
-				await task.say("rooignore_error", change.movePath)
-				pushToolResult(formatResponse.rooIgnoreError(change.movePath))
-				await task.diffViewProvider.reset()
-				return
-			}
-
-			// Check if destination path is write-protected
-			const isMovePathWriteProtected = task.rooProtectedController?.isWriteProtected(change.movePath) || false
-			if (isMovePathWriteProtected) {
-				task.consecutiveMistakeCount++
-				task.recordToolError("apply_patch")
-				const errorMessage = `Cannot move file to write-protected path: ${change.movePath}`
-				await task.say("error", errorMessage)
-				pushToolResult(formatResponse.toolError(errorMessage))
-				await task.diffViewProvider.reset()
-				return
-			}
-
-			// Check if destination path is outside workspace
-			const isMoveOutsideWorkspace = isPathOutsideWorkspace(moveAbsolutePath)
-			if (isMoveOutsideWorkspace) {
-				task.consecutiveMistakeCount++
-				task.recordToolError("apply_patch")
-				const errorMessage = `Cannot move file to path outside workspace: ${change.movePath}`
-				await task.say("error", errorMessage)
-				pushToolResult(formatResponse.toolError(errorMessage))
-				await task.diffViewProvider.reset()
-				return
-			}
 
 			// Save new content to the new path
 			if (isPreventFocusDisruptionEnabled) {

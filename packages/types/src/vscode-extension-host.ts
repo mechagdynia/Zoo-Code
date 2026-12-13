@@ -1019,6 +1019,8 @@ export interface ClineSayTool {
 		| "updateTodoList"
 		| "skill"
 	path?: string
+	// For apply_patch "Move to" updates: the destination the update writes to (issue 2904).
+	movePath?: string
 	// For readCommandOutput
 	readStart?: number
 	readEnd?: number
