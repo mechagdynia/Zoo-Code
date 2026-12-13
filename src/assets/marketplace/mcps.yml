@@ -1339,6 +1339,25 @@ items:
                 - name: Local Timezone
                   key: LOCAL_TIMEZONE
                   placeholder: America/New_York
+    - id: shop-nobi
+      name: Shop Nobi
+      description: Finds products and checks prices and stock at US online stores. Users check out on the retailer site.
+          Some retailer links may earn Shop Nobi a commission.
+      author: Locusive
+      url: https://github.com/Locusive/shop-nobi-claude-plugin
+      tags:
+          - shopping
+          - product-search
+          - prices
+          - stock
+          - ecommerce
+      content:
+          - name: Remote Server
+            content: |
+                {
+                  "type": "streamable-http",
+                  "url": "https://api.nobi.ai/v1/shop/mcp"
+                }
     - id: tradehand
       name: Tradehand
       description:
