@@ -59,6 +59,7 @@ import {
 	BEDROCK_SERVICE_TIER_MODEL_IDS,
 	bedrockModels,
 	bedrockDefaultModelId,
+	bedrockDefaultPromptRouterModelId,
 	SERVICE_TIER_KEY,
 	ApiProviderError,
 	BEDROCK_CUSTOM_ARN_OTHER_BASE_MODEL,
@@ -75,6 +76,9 @@ import { HttpProxyAgent } from "http-proxy-agent"
 import { HttpsProxyAgent } from "https-proxy-agent"
 
 import { makeCreateMessageMetadata } from "../../../test-utils/api"
+// bedrock.ts resolves its logger through the same specifier; importing it here
+// keeps the spy target identical to the object the provider logs through.
+import { logger } from "../../../utils/logging"
 import { clearAllMocks } from "../../../test-utils/reset"
 import { asyncStreamFrom, collectStream } from "../../../test-utils/stream"
 import type { ApiStreamChunk } from "../../transform/stream"
@@ -1069,6 +1073,69 @@ describe("AwsBedrockHandler", () => {
 					awsCustomArn: "arn:aws:bedrock:us-east-1",
 				})
 			}).toThrow(/INVALID_ARN_FORMAT/)
+		})
+	})
+
+	describe("model resolution logging (issue 2831)", () => {
+		it("warns with the requested and resolved IDs when a router lookup misses", () => {
+			const warnSpy = vitest.spyOn(logger, "warn").mockImplementation(() => {})
+			const handler = new AwsBedrockHandler({
+				apiModelId: "some.unknown.model",
+				awsRegion: "us-east-1",
+			})
+
+			// The prompt router branch fires for ARN resource types whose model type
+			// names a router (for example "system-defined-router").
+			const model = handler.getModelById("some.unknown.model", "system-defined-router")
+
+			// The router branch substitutes a different model; the substitution must
+			// be visible in the logs (issue 2831: no silent substitution).
+			expect(model.id).toBe(bedrockDefaultPromptRouterModelId)
+			expect(warnSpy).toHaveBeenCalledWith(
+				expect.stringContaining("some.unknown.model"),
+				expect.objectContaining({
+					ctx: "bedrock",
+					requestedModelId: "some.unknown.model",
+					resolvedModelId: bedrockDefaultPromptRouterModelId,
+				}),
+			)
+			warnSpy.mockRestore()
+		})
+
+		it("does not warn when the requested model resolves from the registry", () => {
+			const warnSpy = vitest.spyOn(logger, "warn").mockImplementation(() => {})
+			const handler = new AwsBedrockHandler({
+				apiModelId: "anthropic.claude-3-5-sonnet-20241022-v2:0",
+				awsRegion: "us-east-1",
+			})
+
+			const model = handler.getModelById("anthropic.claude-3-5-sonnet-20241022-v2:0")
+
+			expect(model.id).toBe("anthropic.claude-3-5-sonnet-20241022-v2:0")
+			expect(warnSpy).not.toHaveBeenCalled()
+			warnSpy.mockRestore()
+		})
+
+		it("logs the requested ID verbatim for a model that is not in the registry", () => {
+			const infoSpy = vitest.spyOn(logger, "info").mockImplementation(() => {})
+			const handler = new AwsBedrockHandler({
+				apiModelId: "some.unknown.model",
+				awsRegion: "us-east-1",
+			})
+
+			const model = handler.getModelById("some.unknown.model")
+
+			// The request must leave with the requested ID, never a substituted one.
+			expect(model.id).toBe("some.unknown.model")
+			expect(infoSpy).toHaveBeenCalledWith(
+				expect.stringContaining("some.unknown.model"),
+				expect.objectContaining({
+					ctx: "bedrock",
+					requestedModelId: "some.unknown.model",
+					resolvedModelId: "some.unknown.model",
+				}),
+			)
+			infoSpy.mockRestore()
 		})
 	})
 

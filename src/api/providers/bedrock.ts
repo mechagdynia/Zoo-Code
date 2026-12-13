@@ -1202,11 +1202,26 @@ export class AwsBedrockHandler extends BaseProvider implements SingleCompletionH
 			// in a prompt router response isn't possible on the constant.
 			model = { id: baseModelId, info: JSON.parse(JSON.stringify(bedrockModels[baseModelId])) }
 		} else if (modelType && modelType.includes("router")) {
+			// A router lookup miss substitutes a different model. Log the substitution
+			// so the request is never silently sent with a model the user did not pick (issue 2831).
+			logger.warn(`Bedrock model "${modelId}" is not in the registry; using the default prompt router model`, {
+				ctx: "bedrock",
+				requestedModelId: modelId,
+				resolvedModelId: bedrockDefaultPromptRouterModelId,
+			})
 			model = {
 				id: bedrockDefaultPromptRouterModelId,
 				info: JSON.parse(JSON.stringify(bedrockModels[bedrockDefaultPromptRouterModelId])),
 			}
 		} else {
+			// The registry does not know this model, but the request still leaves with the
+			// requested ID verbatim. Log both IDs so errors point at the model the user
+			// selected, never at a silently substituted one (issue 2831).
+			logger.info(`Bedrock model "${modelId}" is not in the registry; sending it with guessed model info`, {
+				ctx: "bedrock",
+				requestedModelId: modelId,
+				resolvedModelId: modelId,
+			})
 			// Use heuristics for model info, then allow overrides from ProviderSettings
 			const guessed = this.guessModelInfoFromId(modelId)
 			model = {
