@@ -355,12 +355,16 @@ describe("OAuth ownership through the HTTP boundary", () => {
 						expect(hub.connections[0]?.server.status).toBe("disconnected")
 						expect(hub.connections[0]?.server.disabled).not.toBe(true)
 						expect(hub.connections[0]?.server.error).toBe(t("mcp:oauth.flow.cancelled"))
-						await vi.waitFor(() =>
-							expect(panelRows.at(-1)?.[0]).toMatchObject({
-								name: "local",
-								status: "disconnected",
-								error: hub.connections[0]?.server.error,
-							}),
+						// The webview state push can land after the 1 s default wait under
+						// CI load and coverage instrumentation (issue 2943).
+						await vi.waitFor(
+							() =>
+								expect(panelRows.at(-1)?.[0]).toMatchObject({
+									name: "local",
+									status: "disconnected",
+									error: hub.connections[0]?.server.error,
+								}),
+							{ timeout: 5_000 },
 						)
 						if (phase === "reconnect") {
 							harness.resetCancellation()
