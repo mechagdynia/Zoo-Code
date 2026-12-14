@@ -631,6 +631,32 @@ export const webviewMessageHandler = async (
 			const customModes = await provider.customModesManager.getCustomModes()
 			await updateGlobalState("customModes", customModes)
 
+			// Report the full active provider profile to extension hosts (e.g. the CLI).
+			// listApiConfig entries only carry id/name/provider, so the CLI cannot show
+			// the active model from them alone (issue #2822). Best-effort: hosts that
+			// don't understand this message ignore it.
+			void (async () => {
+				try {
+					const listApiConfig = await provider.providerSettingsManager.listConfig()
+					const currentApiConfigName = getGlobalState("currentApiConfigName")
+					const currentProfile =
+						listApiConfig.find(({ name }) => name === currentApiConfigName) ?? listApiConfig[0]
+
+					if (!currentProfile) {
+						return
+					}
+
+					const fullProfile = await provider.providerSettingsManager.getProfile({ name: currentProfile.name })
+					const { name: _name, id: _id, ...apiConfiguration } = fullProfile
+
+					await provider.postMessageToWebview({ type: "apiConfiguration", apiConfiguration })
+				} catch (error) {
+					provider.log(
+						`Error reporting active api configuration: ${JSON.stringify(error, Object.getOwnPropertyNames(error), 2)}`,
+					)
+				}
+			})()
+
 			await provider.postStateToWebview()
 			void provider.workspaceTracker
 				?.initializeFilePaths()

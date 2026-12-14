@@ -72,6 +72,7 @@ export interface ExtensionMessage {
 		| "enhancedPrompt"
 		| "commitSearchResults"
 		| "listApiConfig"
+		| "apiConfiguration"
 		| typeof RouterModelsMessageType.routerModels
 		| "zooGatewayCredentialsReady"
 		| typeof OpenAiModelsMessageType.openAiModels
@@ -198,6 +199,8 @@ export interface ExtensionMessage {
 	mcpServers?: McpServer[]
 	commits?: GitCommit[]
 	listApiConfig?: ProviderSettingsEntry[]
+	/** Full active provider profile, reported so extension hosts (e.g. the CLI) can display the active model. */
+	apiConfiguration?: ProviderSettings
 	mode?: string
 	customMode?: ModeConfig
 	slug?: string

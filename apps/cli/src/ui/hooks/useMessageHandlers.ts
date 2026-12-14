@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react"
-import type { ExtensionMessage, ClineMessage, ClineAsk, ClineSay, TodoItem } from "@roo-code/types"
+import type { ExtensionMessage, ClineMessage, ClineAsk, ClineSay, TodoItem, ProviderSettings } from "@roo-code/types"
 import { consolidateTokenUsage, consolidateApiRequests, consolidateCommands } from "@roo-code/core/cli"
 
 import type { TUIMessage, ToolData } from "../types.js"
@@ -16,6 +16,24 @@ export interface UseMessageHandlersReturn {
 	seenMessageIds: React.MutableRefObject<Set<string>>
 	pendingCommandRef: React.MutableRefObject<string | null>
 	firstTextMessageSkipped: React.MutableRefObject<boolean>
+}
+
+/**
+ * Apply an extension message that carries the full active provider profile
+ * (reported on webview launch and profile activation) to the store so the
+ * header can show the real active model instead of CLI option defaults
+ * (issue #2822).
+ */
+export function applyApiConfigurationMessage(
+	msg: ExtensionMessage,
+	setApiConfiguration: (config: ProviderSettings | null) => void,
+): boolean {
+	if (msg.type !== "apiConfiguration") {
+		return false
+	}
+
+	setApiConfiguration(msg.apiConfiguration ?? null)
+	return true
 }
 
 /**
@@ -41,6 +59,7 @@ export function useMessageHandlers({ nonInteractive }: UseMessageHandlersOptions
 		setCurrentMode,
 		setTokenUsage,
 		setRouterModels,
+		setApiConfiguration,
 		setTaskHistory,
 		currentTodos,
 		setTodos,
@@ -386,6 +405,8 @@ export function useMessageHandlers({ nonInteractive }: UseMessageHandlersOptions
 				if (msg.routerModels) {
 					setRouterModels(msg.routerModels)
 				}
+			} else {
+				applyApiConfigurationMessage(msg, setApiConfiguration)
 			}
 		},
 		[
@@ -397,6 +418,7 @@ export function useMessageHandlers({ nonInteractive }: UseMessageHandlersOptions
 			setCurrentMode,
 			setTokenUsage,
 			setRouterModels,
+			setApiConfiguration,
 			setTaskHistory,
 		],
 	)

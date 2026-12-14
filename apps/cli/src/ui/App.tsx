@@ -6,6 +6,8 @@ import { ExtensionHostInterface, ExtensionHostOptions } from "@/agent/index.js"
 
 import { getGlobalCommandsForAutocomplete } from "@/lib/utils/commands.js"
 import { arePathsEqual } from "@/lib/utils/path.js"
+import { getModelId } from "@roo-code/types"
+
 import { getContextWindow } from "@/lib/utils/context-window.js"
 
 import * as theme from "./theme.js"
@@ -463,6 +465,13 @@ function AppInner({ createExtensionHost, ...extensionHostOptions }: TUIAppProps)
 			<Box flexShrink={0}>
 				<Header
 					{...extensionHostOptions}
+					// Prefer the extension-reported active provider profile over the
+					// CLI option defaults so imported profiles show their real model
+					// (issue #2822). ProviderSettings is a provider-discriminated union,
+					// so resolve the model id through the shared helper.
+					provider={apiConfiguration?.apiProvider ?? provider}
+					model={apiConfiguration ? (getModelId(apiConfiguration) ?? model) : model}
+					reasoningEffort={apiConfiguration?.reasoningEffort ?? reasoningEffort}
 					mode={currentMode || mode}
 					version={version}
 					tokenUsage={tokenUsage}

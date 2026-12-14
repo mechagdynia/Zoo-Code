@@ -11,7 +11,13 @@ import * as theme from "../theme.js"
 
 import MetricsDisplay from "./MetricsDisplay.js"
 
-interface HeaderProps extends ExtensionHostOptions {
+interface HeaderProps
+	extends Omit<ExtensionHostOptions, "provider" | "model" | "reasoningEffort"> {
+	// The header only displays these values, and an active provider profile can
+	// use a provider that isn't in SupportedProvider, so accept display strings.
+	provider: string
+	model: string
+	reasoningEffort?: string
 	version: string
 	tokenUsage?: TokenUsage | null
 	contextWindow?: number
