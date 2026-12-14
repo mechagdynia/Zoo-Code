@@ -431,6 +431,8 @@ export type ExtensionState = Pick<
 	toolRequirements?: Record<string, boolean> // Map of tool names to their requirements (e.g. {"apply_diff": true})
 
 	cwd?: string // Current working directory
+	/** Absolute fsPaths of every open workspace folder (multi-root aware). */
+	workspaceFolders?: string[]
 
 	/**
 	 * User-scope command lists from extension global state, before the workspace

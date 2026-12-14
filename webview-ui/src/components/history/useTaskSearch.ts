@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react"
+import { useState, useEffect, useMemo, useCallback } from "react"
 import { Fzf } from "fzf"
 
 import { highlightFzfMatch } from "@/utils/highlight"
@@ -8,12 +8,49 @@ import { getTaskDisplayTitle } from "./types"
 
 type SortOption = "newest" | "oldest" | "mostExpensive" | "mostTokens" | "mostRelevant"
 
+/**
+ * Persists the workspace scope filter across view remounts and window reloads
+ * (issue #2864). The webview's localStorage survives reloads, so an explicit
+ * user choice ("All") is remembered instead of resetting to "Current".
+ */
+const SHOW_ALL_WORKSPACES_STORAGE_KEY = "zoo-code.showAllWorkspaces"
+
+const readPersistedShowAllWorkspaces = (): boolean | undefined => {
+	try {
+		const persisted = localStorage.getItem(SHOW_ALL_WORKSPACES_STORAGE_KEY)
+		if (persisted === "true") return true
+		if (persisted === "false") return false
+	} catch {
+		// localStorage can be unavailable (private browsing, blocked storage);
+		// fall back to the computed default.
+	}
+	return undefined
+}
+
 export const useTaskSearch = () => {
-	const { taskHistory, cwd } = useExtensionState()
+	const { taskHistory, cwd, workspaceFolders } = useExtensionState()
 	const [searchQuery, setSearchQuery] = useState("")
 	const [sortOption, setSortOption] = useState<SortOption>("newest")
 	const [lastNonRelevantSort, setLastNonRelevantSort] = useState<SortOption | null>("newest")
-	const [showAllWorkspaces, setShowAllWorkspaces] = useState(false)
+	// A multi-root window scopes history to all roots by default: the active
+	// editor's root (cwd) silently follows focus and would otherwise hide the
+	// rest of the workspace's history as soon as a file in another root is
+	// focused (issue #2864).
+	const isMultiRoot = (workspaceFolders?.length ?? 0) > 1
+	const [showAllWorkspaces, setShowAllWorkspacesState] = useState<boolean>(
+		() => readPersistedShowAllWorkspaces() ?? isMultiRoot,
+	)
+	const setShowAllWorkspaces = useCallback(
+		(value: boolean) => {
+			setShowAllWorkspacesState(value)
+			try {
+				localStorage.setItem(SHOW_ALL_WORKSPACES_STORAGE_KEY, String(value))
+			} catch {
+				// Persistence is best-effort; the in-memory state still applies.
+			}
+		},
+		[],
+	)
 
 	useEffect(() => {
 		if (searchQuery && sortOption !== "mostRelevant" && !lastNonRelevantSort) {

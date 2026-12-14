@@ -3440,6 +3440,7 @@ export class ClineProvider
 			maxOpenTabsContext: maxOpenTabsContext ?? 20,
 			maxWorkspaceFiles: maxWorkspaceFiles ?? 200,
 			cwd,
+			workspaceFolders: vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath),
 			disabledTools,
 			telemetrySetting,
 			telemetryKey,

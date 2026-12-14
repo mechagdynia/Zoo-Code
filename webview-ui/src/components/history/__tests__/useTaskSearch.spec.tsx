@@ -88,6 +88,76 @@ describe("useTaskSearch", () => {
 		expect(result.current.showAllWorkspaces).toBe(true)
 	})
 
+	describe("multi-root workspace scoping (issue #2864)", () => {
+		const multiRootHistory: HistoryItem[] = [
+			...mockTaskHistory,
+			{
+				id: "task-4",
+				number: 4,
+				task: "Migrate notes",
+				ts: new Date("2022-02-18T12:00:00").getTime(),
+				tokensIn: 10,
+				tokensOut: 5,
+				totalCost: 0,
+				workspace: "/workspace/project3",
+			},
+		]
+
+		beforeEach(() => {
+			localStorage.clear()
+			mockUseExtensionState.mockReturnValue({
+				taskHistory: multiRootHistory,
+				cwd: "/workspace/project1",
+				workspaceFolders: ["/workspace/project1", "/workspace/project3"],
+			} as any)
+		})
+
+		it("scopes to all roots when the window is multi-root and no preference is persisted", () => {
+			const { result } = renderHook(() => useTaskSearch())
+
+			expect(result.current.showAllWorkspaces).toBe(true)
+			expect(result.current.tasks).toHaveLength(4)
+		})
+
+		it("persists the All choice in localStorage and restores it on a fresh mount", () => {
+			const first = renderHook(() => useTaskSearch())
+
+			act(() => {
+				first.result.current.setShowAllWorkspaces(false)
+			})
+			expect(first.result.current.showAllWorkspaces).toBe(false)
+			expect(localStorage.getItem("zoo-code.showAllWorkspaces")).toBe("false")
+
+			// Simulate a view remount / window reload: a new hook instance.
+			const second = renderHook(() => useTaskSearch())
+			expect(second.result.current.showAllWorkspaces).toBe(false)
+		})
+
+		it("still scopes to the current root in a single-root workspace by default", () => {
+			mockUseExtensionState.mockReturnValue({
+				taskHistory: multiRootHistory,
+				cwd: "/workspace/project1",
+				workspaceFolders: ["/workspace/project1"],
+			} as any)
+
+			const { result } = renderHook(() => useTaskSearch())
+
+			expect(result.current.showAllWorkspaces).toBe(false)
+			expect(result.current.tasks.every((task) => task.workspace === "/workspace/project1")).toBe(true)
+		})
+
+		it("treats a missing workspaceFolders state as single-root", () => {
+			mockUseExtensionState.mockReturnValue({
+				taskHistory: multiRootHistory,
+				cwd: "/workspace/project1",
+			} as any)
+
+			const { result } = renderHook(() => useTaskSearch())
+
+			expect(result.current.showAllWorkspaces).toBe(false)
+		})
+	})
+
 	it("sorts by newest by default", () => {
 		const { result } = renderHook(() => useTaskSearch())
 

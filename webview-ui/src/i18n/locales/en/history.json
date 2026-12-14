@@ -33,7 +33,8 @@
 	"deleteItems_other": "Delete {{count}} Items",
 	"workspace": {
 		"prefix": "Workspace:",
-		"current": "Current",
+		"current": "Active folder",
+		"currentTooltip": "Tasks from the folder of the active editor only",
 		"all": "All"
 	},
 	"sort": {
