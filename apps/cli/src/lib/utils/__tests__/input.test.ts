@@ -38,6 +38,28 @@ describe("globalInputSequences", () => {
 			expect(seq).toBeDefined()
 			expect(seq?.description).toContain("mode")
 		})
+
+		it("should have ctrl-o registered", () => {
+			const seq = GLOBAL_INPUT_SEQUENCES.find((s) => s.id === "ctrl-o")
+			expect(seq).toBeDefined()
+			expect(seq?.description.toLowerCase()).toContain("copy")
+		})
+	})
+
+	describe("ctrl-o (copy last response) detection", () => {
+		it("matches standard Ctrl+O", () => {
+			expect(matchesGlobalSequence("o", createKey({ ctrl: true }), "ctrl-o")).toBe(true)
+		})
+
+		it("matches CSI u encoding (kitty keyboard protocol)", () => {
+			expect(matchesGlobalSequence("\x1b[111;5u", createKey(), "ctrl-o")).toBe(true)
+			expect(matchesGlobalSequence("[111;5u", createKey(), "ctrl-o")).toBe(true)
+		})
+
+		it("does not match plain o or other ctrl letters", () => {
+			expect(matchesGlobalSequence("o", createKey(), "ctrl-o")).toBe(false)
+			expect(matchesGlobalSequence("c", createKey({ ctrl: true }), "ctrl-o")).toBe(false)
+		})
 	})
 
 	describe("isGlobalInputSequence", () => {

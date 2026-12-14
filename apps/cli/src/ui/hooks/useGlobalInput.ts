@@ -3,6 +3,7 @@ import { useInput } from "ink"
 import type { WebviewMessage } from "@roo-code/types"
 
 import { matchesGlobalSequence } from "@/lib/utils/input.js"
+import { copyToClipboard } from "@/lib/utils/clipboard.js"
 
 import type { ModeResult } from "../components/autocomplete/index.js"
 import { useUIStateStore } from "../stores/uiStateStore.js"
@@ -31,6 +32,7 @@ export interface UseGlobalInputOptions {
  * - Tab: Toggle focus between scroll area and input
  * - Ctrl+M: Cycle through available modes
  * - Ctrl+T: Toggle TODO list viewer
+ * - Ctrl+O: Copy the last assistant response to the system clipboard
  * - Escape: Cancel task (when loading) or close TODO viewer
  */
 export function useGlobalInput({
@@ -47,7 +49,7 @@ export function useGlobalInput({
 	toggleFocus,
 	closePicker,
 }: UseGlobalInputOptions): void {
-	const { isLoading, currentTodos } = useCLIStore()
+	const { isLoading, currentTodos, messages } = useCLIStore()
 	const {
 		showTodoViewer,
 		setShowTodoViewer,
@@ -117,6 +119,26 @@ export function useGlobalInput({
 				showInfo("No TODO list available", 2000)
 				setShowTodoViewer(false)
 			}
+			return
+		}
+
+		// Ctrl+O to copy the last assistant response to the clipboard
+		// (issue #2826: terminal selection can't survive the live Ink frame).
+		if (matchesGlobalSequence(input, key, "ctrl-o")) {
+			const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant")
+
+			if (!lastAssistant?.content) {
+				showInfo("No assistant response to copy yet", 2000)
+				return
+			}
+
+			void copyToClipboard(lastAssistant.content).then((result) => {
+				if (result.ok) {
+					showInfo("Copied last response to clipboard", 2000)
+				} else {
+					showInfo(`Copy failed: ${result.error ?? "unknown error"}`, 3000)
+				}
+			})
 			return
 		}
 
