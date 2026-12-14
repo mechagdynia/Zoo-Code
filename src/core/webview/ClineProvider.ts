@@ -5633,6 +5633,90 @@ export class ClineProvider
 			return true
 		})
 	}
+	
+	/**
+		* Manually deliver the current subtask's completion result to its parent task
+		* (issue #2923). Normally the handoff happens automatically when the subtask
+		* calls attempt_completion; this is the persistent fallback for a subtask that
+		* finished without a successful handoff (e.g. the parent was not awaiting at
+		* that moment, or the handoff was aborted).
+		*
+		* Delegates to reopenParentFromDelegation(), whose guards make repeat clicks
+		* idempotent: once the result has been delivered the parent is no longer
+		* delegated to this child, so a duplicate delivery aborts safely.
+		*
+		* @returns true when the result was delivered (or already delivered), false
+		*   when the task has no parent or the handoff could not be completed.
+		*/
+	public async deliverSubtaskResultToParent(): Promise<boolean> {
+		const task = this.getCurrentTask()
+		if (!task) {
+			this.log("[deliverSubtaskResultToParent] Aborting: no active task")
+			return false
+		}
+	
+		const parentTaskId = task.parentTaskId
+		if (!parentTaskId) {
+			this.log(`[deliverSubtaskResultToParent] Aborting: task ${task.taskId} has no parent task`)
+			return false
+		}
+	
+		// Prefer the persisted completion result summary (set when the child ran
+		// attempt_completion); fall back to the latest completion_result message.
+		const childHistory = this.taskHistoryStore.get(task.taskId)
+		let completionResultSummary = childHistory?.completionResultSummary?.trim()
+		if (!completionResultSummary) {
+			const findCompletion = (messages: ClineMessage[]) => {
+				for (let i = messages.length - 1; i >= 0; i--) {
+					const message = messages[i]
+					if (
+						(message.type === "ask" && message.ask === "completion_result") ||
+						(message.type === "say" && message.say === "completion_result")
+					) {
+						return message.text?.trim()
+					}
+				}
+				return undefined
+			}
+			// Prefer the live task's in-memory messages; fall back to persisted ones.
+			completionResultSummary = findCompletion(task.clineMessages ?? [])
+			if (!completionResultSummary) {
+				try {
+					const messages = await readTaskMessages({
+						taskId: task.taskId,
+						globalStoragePath: this.contextProxy.globalStorageUri.fsPath,
+					})
+					completionResultSummary = findCompletion(messages)
+				} catch (error) {
+					this.log(
+						`[deliverSubtaskResultToParent] Could not read persisted messages for ${task.taskId}: ${error instanceof Error ? error.message : String(error)}`,
+					)
+				}
+			}
+		}
+		if (!completionResultSummary) {
+			this.log(
+				`[deliverSubtaskResultToParent] Aborting: task ${task.taskId} has no completion result to deliver (no attempt_completion yet)`,
+			)
+			return false
+		}
+	
+		const delivered = await this.reopenParentFromDelegation({
+			parentTaskId,
+			childTaskId: task.taskId,
+			completionResultSummary,
+		})
+	
+		if (delivered) {
+			this.log(`[deliverSubtaskResultToParent] Delivered result of ${task.taskId} to parent ${parentTaskId}`)
+		} else {
+			this.log(
+				`[deliverSubtaskResultToParent] Parent ${parentTaskId} is no longer awaiting child ${task.taskId} — ` +
+					`the result was most likely already delivered or the parent was cancelled`,
+			)
+		}
+		return delivered
+	}
 
 	/**
 	 * Convert a file path to a webview-accessible URI

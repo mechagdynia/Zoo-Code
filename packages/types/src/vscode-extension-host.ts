@@ -607,6 +607,7 @@ export interface WebviewMessage {
 		| "showTaskWithId"
 		| "deleteTaskWithId"
 		| "abandonSubtaskWithId"
+		| "deliverSubtaskResultToParent"
 		| "exportTaskWithId"
 		| "renameTaskWithId"
 		| "importSettings"

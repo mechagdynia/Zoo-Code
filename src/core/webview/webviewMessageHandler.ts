@@ -1332,6 +1332,15 @@ export const webviewMessageHandler = async (
 					),
 				)
 			break
+		case "deliverSubtaskResultToParent":
+			provider
+				.deliverSubtaskResultToParent()
+				.catch((error) =>
+					provider.log(
+						`[deliverSubtaskResultToParent] Failed: ${error instanceof Error ? error.message : String(error)}`,
+					),
+				)
+			break
 		case "deleteMultipleTasksWithIds": {
 			const ids = message.ids
 

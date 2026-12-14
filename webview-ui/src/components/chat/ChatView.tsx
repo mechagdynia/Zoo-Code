@@ -453,8 +453,13 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 							setSendingDisabled(isPartial)
 							setClineAsk("completion_result")
 							setEnableButtons(!isPartial)
-							setPrimaryButtonKey("chat:startNewTask.title")
-							setSecondaryButtonKey(undefined)
+							// Subtasks get a persistent "Send Result to Parent" action alongside
+							// "Start New Task" so the result can be delivered to the parent task
+							// even if the automatic handoff did not go through (issue #2923).
+							setPrimaryButtonKey(
+								currentTaskItem?.parentTaskId ? "chat:deliverToParent.title" : "chat:startNewTask.title",
+							)
+							setSecondaryButtonKey(currentTaskItem?.parentTaskId ? "chat:startNewTask.title" : undefined)
 							break
 						case "resume_task":
 							setSendingDisabled(false)
@@ -922,6 +927,11 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 					}
 					break
 				case "completion_result":
+					if (currentTaskItem?.parentTaskId) {
+						// Deliver this subtask's completion result to the parent task (idempotent on
+						// the extension side if it was already delivered), then start a new task.
+						vscode.postMessage({ type: "deliverSubtaskResultToParent" })
+					}
 					startNewTask()
 					break
 				case "resume_completed_task":

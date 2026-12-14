@@ -32,6 +32,10 @@
 		"title": "Start New Task",
 		"tooltip": "Begin a new task"
 	},
+	"deliverToParent": {
+		"title": "Send Result to Parent",
+		"tooltip": "Send this subtask's result to the parent task"
+	},
 	"seeNewChanges": {
 		"title": "See New Changes",
 		"tooltip": "View changes made since your last prompt"

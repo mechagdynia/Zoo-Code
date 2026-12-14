@@ -187,6 +187,62 @@ describe("subtask return production contract (#2677)", () => {
 		expect(savedCompletion(storage).parent).toMatchObject({ status: "delegated", awaitingChildId: "child" })
 	})
 
+	describe("deliverSubtaskResultToParent (issue #2923)", () => {
+		it("manually delivers the subtask result and resumes the parent", async () => {
+			// Simulate a subtask that finished but never handed off (e.g. the parent
+			// was not awaiting at completion time): the persisted history carries the
+			// completion result while the parent still awaits the child.
+			await provider["taskHistoryStore"].atomicReadAndUpdate("child", (item) => ({
+				...item,
+				completionResultSummary: "9",
+			}))
+
+			const delivered = await provider.deliverSubtaskResultToParent()
+			expect(delivered).toBe(true)
+
+			const fresh = new TaskHistoryStore(storage)
+			try {
+				await fresh.reconcile({ forceRefresh: true })
+				expect(fresh.get("child")?.status).toBe("completed")
+				expect(fresh.get("parent")).toMatchObject({ status: "active", completedByChildId: "child" })
+				expect(fresh.get("parent")?.awaitingChildId).toBeUndefined()
+				expect(await readTaskMessages({ taskId: "parent", globalStoragePath: storage })).toEqual([
+					expect.objectContaining({ say: "subtask_result", text: "9", childTaskId: "child" }),
+				])
+			} finally {
+				fresh.dispose()
+			}
+			await vi.waitFor(() => expect(parent?.resumeAfterDelegation).toHaveBeenCalledTimes(1))
+		})
+
+		it("is idempotent when the result was already delivered", async () => {
+			await provider["taskHistoryStore"].atomicReadAndUpdate("child", (item) => ({
+				...item,
+				completionResultSummary: "9",
+			}))
+
+			const first = await provider.deliverSubtaskResultToParent()
+			expect(first).toBe(true)
+
+			const second = await provider.deliverSubtaskResultToParent()
+			expect(second).toBe(false)
+
+			const fresh = new TaskHistoryStore(storage)
+			try {
+				await fresh.reconcile({ forceRefresh: true })
+				expect(fresh.get("child")?.status).toBe("completed")
+				expect(fresh.get("parent")).toMatchObject({ status: "active", completedByChildId: "child" })
+				// No duplicated delivery rows in the parent conversation.
+				expect(await readTaskMessages({ taskId: "parent", globalStoragePath: storage })).toEqual([
+					expect.objectContaining({ say: "subtask_result", text: "9", childTaskId: "child" }),
+				])
+			} finally {
+				fresh.dispose()
+			}
+			await vi.waitFor(() => expect(parent?.resumeAfterDelegation).toHaveBeenCalledTimes(1))
+		})
+	})
+
 	it.each([
 		{ failure: "parent messages", approved: true },
 		{ failure: "parent messages", approved: false },
