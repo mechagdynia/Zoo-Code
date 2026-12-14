@@ -91,6 +91,12 @@ export class TaskHistoryStore {
 	private fsWatcher: fsSync.FSWatcher | null = null
 	private reconcileTimer: ReturnType<typeof setTimeout> | null = null
 	private disposed = false
+	/**
+	 * Identity of this store's extension-host instance. A fresh UUID per store
+	 * is intentional: every window gets its own liveness file (issue 2918).
+	 */
+	private readonly hostId = crypto.randomUUID()
+	private heartbeatTimer: ReturnType<typeof setInterval> | null = null
 
 	/**
 	 * Promise that resolves when initialization is complete.
@@ -101,6 +107,15 @@ export class TaskHistoryStore {
 
 	/** Periodic reconciliation interval in milliseconds. */
 	private static readonly RECONCILE_INTERVAL_MS = 5 * 60 * 1000
+	/** How often this host refreshes its liveness heartbeat (issue 2918). */
+	private static readonly HEARTBEAT_INTERVAL_MS = 30 * 1000
+	/**
+	 * A heartbeat older than this is treated as a dead host: the peer window
+	 * crashed, was force-closed, or lost its event loop (issue 2918). The
+	 * window is deliberately generous — a live host refreshes every 30s, and a
+	 * false "dead" verdict would let startup repair stomp a live child.
+	 */
+	static readonly HOST_STALE_MS = 5 * 60 * 1000
 
 	constructor(globalStoragePath: string, options?: TaskHistoryStoreOptions) {
 		this.globalStoragePath = globalStoragePath
@@ -119,6 +134,10 @@ export class TaskHistoryStore {
 		try {
 			const tasksDir = await this.getTasksDir()
 			await fs.mkdir(tasksDir, { recursive: true })
+
+			// 0. Announce this extension host before any repair decision so a
+			// peer window initializing at the same moment sees us as live.
+			await this.writeHostHeartbeat()
 
 			// 1. Scan task directories to populate the cache
 			await this.reconcile({ forceRefresh: true })
@@ -142,6 +161,9 @@ export class TaskHistoryStore {
 
 			// 5. Start periodic reconciliation as a defensive fallback
 			this.startPeriodicReconciliation()
+
+			// 6. Keep the liveness heartbeat fresh while this host lives
+			this.startHeartbeat()
 		} finally {
 			// Mark initialization as complete so callers awaiting `initialized` can proceed
 			this.resolveInitialized()
@@ -159,10 +181,20 @@ export class TaskHistoryStore {
 			this.reconcileTimer = null
 		}
 
+		if (this.heartbeatTimer) {
+			clearInterval(this.heartbeatTimer)
+			this.heartbeatTimer = null
+		}
+
 		if (this.fsWatcher) {
 			this.fsWatcher.close()
 			this.fsWatcher = null
 		}
+
+		// Best-effort removal of this host's heartbeat. A stale heartbeat is
+		// also treated as dead by the staleness window, so a failure here
+		// only delays peer hosts seeing us as gone.
+		void this.removeHostHeartbeat()
 	}
 
 	// ────────────────────────────── Reads ──────────────────────────────
@@ -437,6 +469,13 @@ export class TaskHistoryStore {
 	 * no live task session exists to own it.
 	 */
 	private async reconcileDelegationState(persistedActiveIds: ReadonlySet<string>): Promise<void> {
+		// A persisted `active` child may be owned by a live Task session in another
+		// VS Code window sharing this user data directory (issue 2918). Only run
+		// the repair when no peer extension host is alive; otherwise the startup
+		// pass would stomp a legitimately in-flight delegation.
+		if (await this.hasLivePeerHost()) {
+			return
+		}
 		return this.withLock(() => this.reconcileDelegationStateCore(persistedActiveIds))
 	}
 
@@ -496,10 +535,12 @@ export class TaskHistoryStore {
 						)
 						repairsInThisPass++
 					} else if ((child.status ?? "active") === "active" && persistedActiveIds.has(child.id)) {
-						// An active child persisted across startup cannot have a live task session
-						// behind it. Mark it interrupted before releasing the parent's delegation
-						// link so the normal resume/re-delegate flow can take over. This is an
-						// administrative recovery, not a runtime delegation transition.
+						// A startup pass reaches here only when no peer extension host is alive
+						// (guarded in `reconcileDelegationState`), so an active child persisted
+						// across startup has no live task session behind it. Mark it interrupted
+						// before releasing the parent's delegation link so the normal resume/
+						// re-delegate flow can take over. This is an administrative recovery,
+						// not a runtime delegation transition.
 						await this.repairActiveDelegation(item, child)
 						console.warn(
 							`[TaskHistoryStore] Reconciled orphaned active child: child ${child.id} → interrupted, task ${item.id} → active`,
@@ -537,6 +578,97 @@ export class TaskHistoryStore {
 				.filter((item) => (item.status ?? "active") === "active")
 				.map((item) => item.id),
 		)
+	}
+
+	// ────────────────────────────── Host liveness (issue 2918) ──────────────────────────────
+
+	/**
+	 * Check whether another Zoo Code extension host appears to be alive.
+	 *
+	 * When several VS Code windows share one user data directory, each window
+	 * runs its own TaskHistoryStore over the same task files. A persisted
+	 * `active` child may be owned by a live Task session in another window, so
+	 * startup reconciliation must not treat it as orphaned. Each host records a
+	 * heartbeat file (`<basePath>/hosts/<hostId>.json`) that is written during
+	 * `initialize()` and refreshed periodically; a heartbeat whose `lastSeenAt`
+	 * is older than `HOST_STALE_MS` belongs to a host that crashed or was
+	 * force-closed and is ignored.
+	 */
+	private async hasLivePeerHost(): Promise<boolean> {
+		try {
+			const hostsDir = await this.getHostsDir()
+			const names = await fs.readdir(hostsDir)
+			const now = Date.now()
+			for (const name of names) {
+				if (!name.endsWith(".json")) {
+					continue
+				}
+				try {
+					const raw = await fs.readFile(path.join(hostsDir, name), "utf8")
+					const heartbeat = JSON.parse(raw) as { hostId?: unknown; lastSeenAt?: unknown }
+					if (
+						typeof heartbeat.lastSeenAt === "number" &&
+						now - heartbeat.lastSeenAt < TaskHistoryStore.HOST_STALE_MS &&
+						heartbeat.hostId !== this.hostId
+					) {
+						return true
+					}
+				} catch {
+					// A malformed or unreadable heartbeat is treated as dead.
+				}
+			}
+			return false
+		} catch {
+			// If the registry cannot be read, fall back to the pre-existing
+			// single-window assumption and allow repair.
+			return false
+		}
+	}
+
+	private async writeHostHeartbeat(): Promise<void> {
+		const hostsDir = await this.getHostsDir()
+		await fs.mkdir(hostsDir, { recursive: true })
+		await fs.writeFile(
+			this.getHostHeartbeatPath(hostsDir),
+			JSON.stringify({ hostId: this.hostId, startedAt: Date.now(), lastSeenAt: Date.now() }),
+			"utf8",
+		)
+	}
+
+	private startHeartbeat(): void {
+		if (this.disposed) {
+			return
+		}
+		this.heartbeatTimer = setInterval(() => {
+			if (this.disposed) {
+				return
+			}
+			this.writeHostHeartbeat().catch((err) => {
+				console.error("[TaskHistoryStore] Failed to refresh host heartbeat:", err)
+			})
+		}, TaskHistoryStore.HEARTBEAT_INTERVAL_MS)
+		// Never keep the process alive just for the heartbeat.
+		this.heartbeatTimer.unref?.()
+	}
+
+	private async removeHostHeartbeat(): Promise<void> {
+		try {
+			const hostsDir = await this.getHostsDir()
+			await fs.unlink(this.getHostHeartbeatPath(hostsDir))
+		} catch (error) {
+			if (getErrorCode(error) !== "ENOENT") {
+				console.warn("[TaskHistoryStore] Failed to remove host heartbeat:", error)
+			}
+		}
+	}
+
+	private async getHostsDir(): Promise<string> {
+		const basePath = await getStorageBasePath(this.globalStoragePath)
+		return path.join(basePath, GlobalFileNames.hostsDir)
+	}
+
+	private getHostHeartbeatPath(hostsDir: string): string {
+		return path.join(hostsDir, `${this.hostId}.json`)
 	}
 
 	/**
@@ -865,7 +997,11 @@ export class TaskHistoryStore {
 
 			// Repair any delegation inconsistencies introduced by the migrated entries.
 			// Run the lock-free core because migration already holds the store lock.
-			await this.reconcileDelegationStateCore(this.getPersistedActiveIds())
+			// The peer-host guard (issue 2918) lives in `reconcileDelegationState`;
+			// migration runs inside the lock, so it checks liveness before entering.
+			if (!(await this.hasLivePeerHost())) {
+				await this.reconcileDelegationStateCore(this.getPersistedActiveIds())
+			}
 		})
 	}
 

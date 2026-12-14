@@ -6,4 +6,5 @@ export const GlobalFileNames = {
 	taskMetadata: "task_metadata.json",
 	historyItem: "history_item.json",
 	delegationRepairIntent: "_delegation_repair_intent.json",
+	hostsDir: "hosts",
 }
