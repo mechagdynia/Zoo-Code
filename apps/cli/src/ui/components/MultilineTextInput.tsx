@@ -285,6 +285,8 @@ export function MultilineTextInput({
 			}
 
 			// Arrow up: move cursor up one line, or trigger history if on first line
+			// History recall requires Alt/Option modifier (issue #2824) so plain arrows
+			// are pure cursor movement and never interrupt editing context.
 			if (key.upArrow) {
 				if (!showCursor) return
 				const lines = currentValue.split("\n")
@@ -297,14 +299,15 @@ export function MultilineTextInput({
 					const newCursorIndex = getIndexFromPosition(currentValue, line - 1, newCol)
 					cursorIndexRef.current = newCursorIndex
 					setCursorIndex(newCursorIndex)
-				} else {
-					// On first line - trigger history navigation callback
+				} else if (key.meta) {
+					// On first line with Alt/Option - trigger history navigation callback
 					onUpAtFirstLine?.()
 				}
 				return
 			}
 
 			// Arrow down: move cursor down one line, or trigger history if on last line
+			// History recall requires Alt/Option modifier (issue #2824).
 			if (key.downArrow) {
 				if (!showCursor) return
 				const lines = currentValue.split("\n")
@@ -317,8 +320,8 @@ export function MultilineTextInput({
 					const newCursorIndex = getIndexFromPosition(currentValue, line + 1, newCol)
 					cursorIndexRef.current = newCursorIndex
 					setCursorIndex(newCursorIndex)
-				} else {
-					// On last line - trigger history navigation callback
+				} else if (key.meta) {
+					// On last line with Alt/Option - trigger history navigation callback
 					onDownAtLastLine?.()
 				}
 				return
