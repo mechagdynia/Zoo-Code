@@ -429,8 +429,10 @@ export class AskDispatcher {
 		this.outputManager.markDisplayed(ts, text || "", false)
 
 		if (this.nonInteractive) {
-			// Auto-approved by extension settings (unless protected)
-			return { handled: true }
+			// The extension emitted this ask expecting a response — staying silent leaves
+			// the tool call pending until the next user message "interrupts" it.
+			this.sendApprovalResponse(true)
+			return { handled: true, response: "yesButtonClicked" }
 		}
 
 		try {
@@ -454,10 +456,12 @@ export class AskDispatcher {
 
 		try {
 			const mcpInfo = JSON.parse(text)
-			serverName = mcpInfo.server_name || "unknown"
+			// The extension emits camelCase (serverName/toolName); older payloads and
+			// hand-written tests may use snake_case (server_name/tool_name). Accept both.
+			serverName = mcpInfo.serverName || mcpInfo.server_name || "unknown"
 
 			if (mcpInfo.type === "use_mcp_tool") {
-				toolName = mcpInfo.tool_name || ""
+				toolName = mcpInfo.toolName || mcpInfo.tool_name || ""
 			} else if (mcpInfo.type === "access_mcp_resource") {
 				resourceUri = mcpInfo.uri || ""
 			}
@@ -476,8 +480,10 @@ export class AskDispatcher {
 		this.outputManager.markDisplayed(ts, text || "", false)
 
 		if (this.nonInteractive) {
-			// Auto-approved by extension settings
-			return { handled: true }
+			// The extension emitted this ask expecting a response — staying silent leaves
+			// the tool call pending until the next user message "interrupts" it.
+			this.sendApprovalResponse(true)
+			return { handled: true, response: "yesButtonClicked" }
 		}
 
 		try {

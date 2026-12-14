@@ -283,3 +283,54 @@ describe("command approval display", () => {
 		expect(result).toEqual(answered)
 	})
 })
+
+// Issue #2835: nonInteractive mode must answer approval asks — staying silent
+// leaves the extension's tool call pending until the next user message
+// "interrupts" it.
+describe("nonInteractive approval responses (issue #2835)", () => {
+	afterEach(() => {
+		vi.restoreAllMocks()
+	})
+
+	const yes = { type: "askResponse", askResponse: "yesButtonClicked" }
+
+	it.each([
+		[
+			"use_mcp_server (camelCase payload)",
+			"use_mcp_server",
+			JSON.stringify({ type: "use_mcp_tool", serverName: "my-server", toolName: "create_project" }),
+			`\n[mcp request]\n  Server: "my-server"\n  Tool: "create_project"\n`,
+		],
+		[
+			"use_mcp_server (snake_case payload)",
+			"use_mcp_server",
+			JSON.stringify({ type: "use_mcp_tool", server_name: "legacy-server", tool_name: "legacy_tool" }),
+			`\n[mcp request]\n  Server: "legacy-server"\n  Tool: "legacy_tool"\n`,
+		],
+		[
+			"use_mcp_server resource access",
+			"use_mcp_server",
+			JSON.stringify({ type: "access_mcp_resource", serverName: "res-server", uri: "res://doc" }),
+			`\n[mcp request]\n  Server: "res-server"\n  Resource: "res://doc"\n`,
+		],
+		["tool", "tool", JSON.stringify({ tool: "write_to_file", path: "/tmp/x" }), `\n[Tool Request] "write_to_file"\n  "path": "/tmp/x"\n`],
+	])("answers %s with yesButtonClicked without prompting", async (_name, ask, text, expected) => {
+		const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true)
+		const promptManager = new PromptManager()
+		const prompt = vi.spyOn(promptManager, "promptForYesNo").mockResolvedValue(true)
+		const sendMessage = vi.fn()
+		const dispatcher = new AskDispatcher({
+			outputManager: new OutputManager(),
+			promptManager,
+			sendMessage,
+			nonInteractive: true,
+		})
+
+		const result = await dispatcher.handleAsk({ ts: 1, type: "ask", ask: ask as ClineAsk, text })
+
+		expect(stdout.mock.calls.map(([chunk]) => String(chunk)).join("")).toBe(expected)
+		expect(prompt).not.toHaveBeenCalled()
+		expect(sendMessage).toHaveBeenCalledExactlyOnceWith(yes)
+		expect(result).toEqual({ handled: true, response: "yesButtonClicked" })
+	})
+})
