@@ -18,6 +18,16 @@ import { Box, Text, useInput, type Key } from "ink"
 
 import { isGlobalInputSequence } from "@/lib/utils/input.js"
 
+/**
+ * Only the CSI Delete-key family is a true forward delete. Bare/meta \x7f is
+ * the Backspace key (Ink 6.8 maps it to key.delete) and must delete backward.
+ * This classifier prevents Backspace from being treated as forward-delete when
+ * selection/forward-delete features are added in the future.
+ */
+export function isForwardDeleteSequence(input: string): boolean {
+	return input.startsWith("\x1b[3") || input.startsWith("\x1bO5")
+}
+
 export interface MultilineTextInputProps {
 	/**
 	 * Current value (can contain newlines)
@@ -344,7 +354,19 @@ export function MultilineTextInput({
 
 			// Backspace/Delete
 			if (key.backspace || key.delete) {
-				if (currentCursorIndex > 0) {
+				// True forward-delete (CSI Delete key family: ESC[3~, ESC[3;5~, etc.)
+				// Only these sequences should delete forward. Bare \x7f is Backspace.
+				const isForwardDelete = key.delete && !key.backspace && isForwardDeleteSequence(input)
+				
+				if (isForwardDelete && currentCursorIndex < currentValue.length) {
+					// Forward delete: remove character AFTER cursor
+					const newValue = currentValue.slice(0, currentCursorIndex) + currentValue.slice(currentCursorIndex + 1)
+					// Update refs immediately for next keystroke
+					valueRef.current = newValue
+					onChange(newValue)
+					// Cursor stays in place for forward delete
+				} else if (currentCursorIndex > 0) {
+					// Backward delete (Backspace or ^H): remove character BEFORE cursor
 					const newValue =
 						currentValue.slice(0, currentCursorIndex - 1) + currentValue.slice(currentCursorIndex)
 					const newCursorIndex = currentCursorIndex - 1
