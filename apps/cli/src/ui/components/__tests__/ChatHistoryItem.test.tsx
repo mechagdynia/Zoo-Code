@@ -47,11 +47,12 @@ describe("ChatHistoryItem", () => {
 			expect(output).not.toContain("\t")
 		})
 
-		it("sanitizes tabs in thinking messages", () => {
+		it("sanitizes tabs in streaming thinking messages", () => {
 			const message: TUIMessage = {
 				id: "3",
 				role: "thinking",
 				content: "Looking at:\n\tMarkdown example:\n\t```ts\n\t\tfunction foo() {}\n\t```",
+				partial: true, // Streaming: content is shown
 			}
 
 			const { lastFrame } = render(<ChatHistoryItem message={message} />)
@@ -61,6 +62,23 @@ describe("ChatHistoryItem", () => {
 			expect(output).not.toContain("\t")
 			expect(output).toContain("    Markdown example:")
 			expect(output).toContain("        function foo() {}") // Double-indented
+		})
+
+		it("collapses completed thinking messages to one-line summary", () => {
+			const message: TUIMessage = {
+				id: "3b",
+				role: "thinking",
+				content: "Looking at:\n\tMarkdown example:\n\t```ts\n\t\tfunction foo() {}\n\t```",
+				partial: false, // Completed: collapsed to summary
+			}
+
+			const { lastFrame } = render(<ChatHistoryItem message={message} />)
+			const output = lastFrame()
+
+			// Should show collapsed summary, not full content
+			expect(output).toContain("· thinking (")
+			expect(output).toContain("chars — full text in task history)")
+			expect(output).not.toContain("Markdown example:")
 		})
 
 		it("sanitizes tabs in tool messages with parsed content", () => {
@@ -115,11 +133,12 @@ describe("ChatHistoryItem", () => {
 			expect(output).not.toContain("\t")
 		})
 
-		it("strips carriage returns from content", () => {
+		it("strips carriage returns from streaming thinking content", () => {
 			const message: TUIMessage = {
 				id: "7",
 				role: "thinking",
 				content: "Line 1\r\nLine 2\rLine 3",
+				partial: true, // Streaming: content is shown
 			}
 
 			const { lastFrame } = render(<ChatHistoryItem message={message} />)
@@ -147,11 +166,12 @@ describe("ChatHistoryItem", () => {
 			expect(output).not.toContain("\r")
 		})
 
-		it("handles content with both tabs and carriage returns", () => {
+		it("handles content with both tabs and carriage returns in streaming thinking", () => {
 			const message: TUIMessage = {
 				id: "9",
 				role: "thinking",
 				content: "Code:\r\n\tfunction() {\r\n\t\treturn;\r\n\t}",
+				partial: true, // Streaming: content is shown
 			}
 
 			const { lastFrame } = render(<ChatHistoryItem message={message} />)
@@ -194,11 +214,12 @@ describe("ChatHistoryItem", () => {
 			expect(output).toContain("Hi there")
 		})
 
-		it("renders thinking messages with correct header", () => {
+		it("renders streaming thinking messages with correct header", () => {
 			const message: TUIMessage = {
 				id: "3",
 				role: "thinking",
 				content: "Let me think...",
+				partial: true, // Streaming: shows header and content
 			}
 
 			const { lastFrame } = render(<ChatHistoryItem message={message} />)
@@ -206,6 +227,23 @@ describe("ChatHistoryItem", () => {
 
 			expect(output).toContain("Roo is thinking:")
 			expect(output).toContain("Let me think...")
+		})
+
+		it("renders completed thinking messages as collapsed summary", () => {
+			const message: TUIMessage = {
+				id: "3c",
+				role: "thinking",
+				content: "Let me think about this complex problem...",
+				partial: false, // Completed: collapsed to summary
+			}
+
+			const { lastFrame } = render(<ChatHistoryItem message={message} />)
+			const output = lastFrame()
+
+			// Should show collapsed summary, not full content
+			expect(output).toContain("· thinking (")
+			expect(output).toContain("chars — full text in task history)")
+			expect(output).not.toContain("Let me think about this complex problem...")
 		})
 
 		it("renders tool messages with icon and tool display name", () => {

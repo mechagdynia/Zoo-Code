@@ -199,18 +199,44 @@ function ChatHistoryItem({ message }: ChatHistoryItemProps) {
 					</Text>
 				</Box>
 			)
-		case "thinking":
+		case "thinking": {
+			// Issue #2823: Collapse completed thinking to a one-line summary to
+			// avoid flooding the chat. While streaming (partial), keep the header
+			// plus the last ~600 chars so live output stays visible.
+			const isStreaming = message.partial === true
+			const charCount = content.length
+			
+			if (!isStreaming) {
+				// Completed: collapse to one-line summary
+				return (
+					<Box paddingX={1}>
+						<Text color={theme.dimText} dimColor>
+							{`· thinking (${charCount.toLocaleString()} chars — full text in task history)`}
+						</Text>
+					</Box>
+				)
+			}
+			
+			// Streaming: show header + last 600 chars
+			const maxStreamingChars = 600
+			const displayContent =
+				charCount > maxStreamingChars
+					? content.slice(-maxStreamingChars)
+					: content
+			
 			return (
 				<Box flexDirection="column" paddingX={1}>
 					<Text bold color={theme.thinkingHeader} dimColor>
 						Roo is thinking:
 					</Text>
 					<Text color={theme.thinkingText} dimColor>
-						{content}
+						{charCount > maxStreamingChars ? "…" : ""}
+						{displayContent}
 						<Newline />
 					</Text>
 				</Box>
 			)
+		}
 		case "tool": {
 			// Special rendering for update_todo_list tool - show full TODO list
 			if (
