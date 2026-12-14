@@ -28,6 +28,7 @@ import {
 
 // Import extracted utilities.
 import { getView } from "./utils/index.js"
+import { isRenderableChatMessage } from "./utils/chat-display.js"
 
 // Import components.
 import Header from "./components/Header.js"
@@ -248,7 +249,7 @@ function AppInner({ createExtensionHost, ...extensionHostOptions }: TUIAppProps)
 
 	// Display all messages including partial (streaming) ones
 	const displayMessages = useMemo(() => {
-		return messages
+		return messages.filter(isRenderableChatMessage)
 	}, [messages])
 
 	// Scroll to bottom when new messages arrive (if auto-scroll is enabled)
