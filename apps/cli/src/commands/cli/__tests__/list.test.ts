@@ -132,7 +132,7 @@ describe("listModels", () => {
 				workspacePath,
 				extensionPath,
 				nonInteractive: true,
-				ephemeral: true,
+				ephemeral: false,
 				debug: true,
 				exitOnComplete: true,
 				exitOnError: false,

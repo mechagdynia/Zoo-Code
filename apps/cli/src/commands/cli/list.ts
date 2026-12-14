@@ -259,7 +259,9 @@ async function withHostAndSignalHandlers<T>(
 export async function listCommands(options: BaseListOptions): Promise<void> {
 	const format = parseFormat(options.format)
 
-	await withHostAndSignalHandlers(options, { ephemeral: true }, async (host) => {
+	// Use non-ephemeral storage so custom commands/modes from the user's
+	// globalStorage are visible (issue #2827).
+	await withHostAndSignalHandlers(options, { ephemeral: false }, async (host) => {
 		const commands = await requestCommands(host)
 
 		if (format === "json") {
@@ -274,7 +276,9 @@ export async function listCommands(options: BaseListOptions): Promise<void> {
 export async function listModes(options: BaseListOptions): Promise<void> {
 	const format = parseFormat(options.format)
 
-	await withHostAndSignalHandlers(options, { ephemeral: true }, async (host) => {
+	// Use non-ephemeral storage so custom modes from the user's
+	// globalStorage are visible (issue #2827).
+	await withHostAndSignalHandlers(options, { ephemeral: false }, async (host) => {
 		const modes = await requestModes(host)
 
 		if (format === "json") {
@@ -289,7 +293,8 @@ export async function listModes(options: BaseListOptions): Promise<void> {
 export async function listModels(options: BaseListOptions): Promise<void> {
 	const format = parseFormat(options.format)
 
-	await withHostAndSignalHandlers(options, { ephemeral: true }, async (host) => {
+	// Use non-ephemeral storage for consistency with other list commands.
+	await withHostAndSignalHandlers(options, { ephemeral: false }, async (host) => {
 		const models = await requestOpenRouterModels(host)
 
 		if (format === "json") {
