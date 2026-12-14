@@ -549,6 +549,20 @@ export async function checkAutoApproval({
 			return state.alwaysAllowModeSwitch === true ? { decision: "approve" } : { decision: "ask" }
 		}
 
+		if (
+			tool?.tool === "newTask" &&
+			tool.mode !== undefined &&
+			tool.fromMode !== undefined &&
+			tool.mode !== tool.fromMode
+		) {
+			// A cross-mode delegation changes the child task's mode, so it is a
+			// mode switch in disguise: require the Mode toggle alongside the
+			// Subtasks toggle (issue 2906).
+			if (state.alwaysAllowSubtasks !== true || state.alwaysAllowModeSwitch !== true) {
+				return { decision: "ask" }
+			}
+		}
+
 		if (["newTask", "finishTask"].includes(tool?.tool)) {
 			return state.alwaysAllowSubtasks === true ? { decision: "approve" } : { decision: "ask" }
 		}

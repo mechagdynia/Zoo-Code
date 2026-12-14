@@ -1,5 +1,7 @@
 // npx vitest core/tools/__tests__/newTaskTool.spec.ts
 
+import type { MockedFunction } from "vitest"
+
 import type { AskApproval, HandleError, NativeToolArgs, ToolUse } from "../../../shared/tools"
 
 // Mock vscode module
@@ -91,6 +93,7 @@ const mockCline = {
 	emit: mockEmit,
 	recordToolError: mockRecordToolError,
 	consecutiveMistakeCount: 0,
+	getTaskMode: vi.fn().mockResolvedValue("ask"),
 	pausedModeSlug: "ask",
 	taskId: "mock-parent-task-id",
 	enableCheckpoints: false,
@@ -127,13 +130,17 @@ describe("newTaskTool", () => {
 		// Reset mocks before each test
 		vi.clearAllMocks()
 		mockAskApproval.mockResolvedValue(true) // Default to approved
-		vi.mocked(getModeBySlug).mockReturnValue({
-			slug: "code",
-			name: "Code Mode",
-			roleDefinition: "Test role definition",
-			groups: ["command", "read", "edit"],
-		}) // Default valid mode
+		vi.mocked(getModeBySlug).mockImplementation(((slug: string) =>
+			slug === "ask"
+				? { slug: "ask", name: "Ask Mode", roleDefinition: "Test role definition", groups: ["read"] }
+				: {
+						slug: "code",
+						name: "Code Mode",
+						roleDefinition: "Test role definition",
+						groups: ["command", "read", "edit"],
+					}) as MockedFunction<typeof getModeBySlug>)
 		mockCline.consecutiveMistakeCount = 0
+		;(mockCline.getTaskMode as MockedFunction<() => Promise<string>>).mockResolvedValue("ask")
 		// Default: VSCode setting is disabled
 		const mockGet = vi.fn().mockReturnValue(false)
 		vi.mocked(vscode.workspace.getConfiguration).mockReturnValue({
@@ -605,6 +612,7 @@ describe("newTaskTool delegation flow", () => {
 			emit: localEmit,
 			recordToolError: mockRecordToolError,
 			consecutiveMistakeCount: 0,
+			getTaskMode: vi.fn().mockResolvedValue("ask"),
 			pausedModeSlug: "ask",
 			taskId: "mock-parent-task-id",
 			setPendingTaskAction: vi.fn(),
@@ -663,5 +671,101 @@ describe("newTaskTool delegation flow", () => {
 
 		// Assert: tool result reflects delegation
 		expect(mockPushToolResult).toHaveBeenCalledWith(expect.stringContaining("Delegated to child task child-1"))
+	})
+})
+
+// Issue 2906: a new_task delegation to a different mode must not be
+// auto-approved while mode-switch auto-approval is disabled.
+describe("newTaskTool cross-mode delegation approval (issue 2906)", () => {
+	beforeEach(() => {
+		vi.clearAllMocks()
+		mockAskApproval.mockResolvedValue(true)
+	})
+
+	const createProviderSpy = () =>
+		({
+			getState: vi.fn().mockResolvedValue({
+				customModes: [],
+				mode: "ask",
+			}),
+			setPendingTaskAction: vi.fn().mockResolvedValue(undefined),
+			delegateParentAndOpenChild: vi.fn().mockResolvedValue({ taskId: "child-1" }),
+			handleModeSwitch: vi.fn(),
+		}) as any
+
+	const createLocalCline = (providerSpy: any) => ({
+		ask: vi.fn(),
+		sayAndCreateMissingParamError: mockSayAndCreateMissingParamError,
+		emit: vi.fn(),
+		recordToolError: mockRecordToolError,
+		consecutiveMistakeCount: 0,
+		taskId: "mock-parent-task-id",
+		setPendingTaskAction: vi.fn(),
+		getTaskMode: vi.fn(async () => "ask"),
+		providerRef: {
+			deref: vi.fn(() => providerSpy),
+		},
+	})
+
+	const block: ToolUse<"new_task"> = {
+		type: "tool_use",
+		name: "new_task",
+		params: { mode: "code", message: "Do something" },
+		partial: false,
+	}
+
+	it("forces manual approval when delegating to a different mode", async () => {
+		vi.mocked(getModeBySlug).mockImplementation(((slug: string) =>
+			slug === "ask"
+				? { slug: "ask", name: "Ask Mode", roleDefinition: "Test role definition", groups: ["read"] }
+				: {
+						slug: "code",
+						name: "Code Mode",
+						roleDefinition: "Test role definition",
+						groups: ["command", "read", "edit"],
+					}) as MockedFunction<typeof getModeBySlug>)
+		const localCline = createLocalCline(createProviderSpy())
+
+		await newTaskTool.handle(localCline as any, withNativeArgs(block), {
+			askApproval: mockAskApproval,
+			handleError: mockHandleError,
+			pushToolResult: mockPushToolResult,
+			toolCallId: "",
+		})
+
+		expect(mockAskApproval).toHaveBeenCalled()
+		const call = mockAskApproval.mock.calls[0]
+		expect(call[0]).toBe("tool")
+		// The 4th argument (isProtected / forceApproval) must be true so that
+		// auto-approval cannot bypass the disabled Mode toggle.
+		expect(call[3]).toBe(true)
+		const message = JSON.parse(call[1] as string)
+		expect(message.tool).toBe("newTask")
+		expect(message.mode).toBe("Code Mode")
+		expect(message.fromMode).toBe("Ask Mode")
+	})
+
+	it("does not force approval when delegating within the same mode", async () => {
+		const localCline = createLocalCline(createProviderSpy())
+		const sameModeBlock: ToolUse<"new_task"> = {
+			type: "tool_use",
+			name: "new_task",
+			params: { mode: "ask", message: "Do something" },
+			partial: false,
+		}
+
+		await newTaskTool.handle(localCline as any, withNativeArgs(sameModeBlock), {
+			askApproval: mockAskApproval,
+			handleError: mockHandleError,
+			pushToolResult: mockPushToolResult,
+			toolCallId: "",
+		})
+
+		expect(mockAskApproval).toHaveBeenCalled()
+		const call = mockAskApproval.mock.calls[0]
+		expect(call[3]).toBeFalsy()
+		const message = JSON.parse(call[1] as string)
+		expect(message.mode).toBe("Ask Mode")
+		expect(message.fromMode).toBe("Ask Mode")
 	})
 })

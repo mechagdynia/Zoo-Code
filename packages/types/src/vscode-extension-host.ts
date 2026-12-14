@@ -1036,6 +1036,10 @@ export interface ClineSayTool {
 	regex?: string
 	filePattern?: string
 	mode?: string
+	// For newTask delegations: the mode the delegation starts from, so the
+	// auto-approval check can tell a cross-mode delegation from a same-mode one
+	// (issue 2906).
+	fromMode?: string
 	reason?: string
 	isOutsideWorkspace?: boolean
 	isProtected?: boolean

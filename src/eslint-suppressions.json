@@ -831,7 +831,7 @@
 	},
 	"core/tools/__tests__/newTaskTool.spec.ts": {
 		"@typescript-eslint/no-explicit-any": {
-			"count": 26
+			"count": 30
 		}
 	},
 	"core/tools/__tests__/readFileTool.spec.ts": {

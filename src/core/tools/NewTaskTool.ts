@@ -95,9 +95,18 @@ export class NewTaskTool extends BaseTool<"new_task"> {
 				return
 			}
 
+			// Name the mode the delegation starts from, so the auto-approval check
+			// can tell a cross-mode delegation (a mode switch in disguise) from a
+			// same-mode one (issue 2906). Modes carry display names, so both sides
+			// of the comparison are reported as the target mode's name.
+			const currentModeSlug = await task.getTaskMode()
+			const currentMode = getModeBySlug(currentModeSlug, state?.customModes)
+			const isCrossModeDelegation = targetMode.slug !== currentModeSlug
+
 			const toolMessage = JSON.stringify({
 				tool: "newTask",
 				mode: targetMode.name,
+				fromMode: isCrossModeDelegation ? (currentMode?.name ?? currentModeSlug) : targetMode.name,
 				content: message,
 				todos: todoItems,
 			})
@@ -115,7 +124,7 @@ export class NewTaskTool extends BaseTool<"new_task"> {
 				task.setPendingTaskAction(pendingAction)
 			}
 
-			const didApprove = await askApproval("tool", toolMessage)
+			const didApprove = await askApproval("tool", toolMessage, undefined, isCrossModeDelegation)
 
 			if (!didApprove) {
 				return
@@ -144,9 +153,14 @@ export class NewTaskTool extends BaseTool<"new_task"> {
 		const message: string | undefined = block.params.message
 		const todos: string | undefined = block.params.todos
 
+		// Name the current mode too, so a partial-ask preview of a cross-mode
+		// delegation carries the same information as the final ask (issue 2906).
+		const fromMode = await task.getTaskMode().catch(() => undefined)
+
 		const partialMessage = JSON.stringify({
 			tool: "newTask",
 			mode: mode ?? "",
+			fromMode: fromMode ?? "",
 			content: message ?? "",
 			todos: todos,
 		})
