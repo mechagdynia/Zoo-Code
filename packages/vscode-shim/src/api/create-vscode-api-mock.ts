@@ -100,6 +100,7 @@ export function createVSCodeAPIMock(
 	window.setWorkspace(workspace)
 
 	// Environment mock with identity values
+	const telemetryEnabledEmitter = new EventEmitter<boolean>()
 	const env = {
 		appName: `wrapper|cli|cli|${Package.version}`,
 		appRoot: options?.appRoot || import.meta.dirname,
@@ -110,6 +111,8 @@ export function createVSCodeAPIMock(
 		shell: process.env.SHELL || "/bin/bash",
 		uriScheme: "vscode",
 		uiKind: 1, // Desktop
+		isTelemetryEnabled: false,
+		onDidChangeTelemetryEnabled: telemetryEnabledEmitter.event,
 		openExternal: async (uri: Uri): Promise<boolean> => {
 			logs.info(`Would open external URL: ${uri.toString()}`, "VSCode.Env")
 			return true
